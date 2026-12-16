@@ -1,0 +1,208 @@
+SAP Document AI:
+
+If another user is uploading their own set of 5 documents, they just need to follow this simple 4-point checklist:
+
+Upload All 5 Document Types (PDF or Image, unencrypted):
+
+Name each file clearly (or include the document title on Page 1):
+Supplier CBAM Declaration (declaration)
+Commercial Invoice (invoice)
+Bill of Lading (lading / bol)
+Mill Test Certificate (mill / mtc)
+Accredited Verifier Statement (verifier / avr)
+
+Keep Weights & Units Clear (on Docs 1–4):
+
+Show net mass in MT (e.g., 850.0 MT) so cross-document reconciliation (±0.10 MT) is accurate.
+
+Include Traceability & Carbon Fields:
+
+Heat / Batch ID on Docs 1–4 (e.g., Heat ID: HT-12345 or Batch: BATCH-99).
+Production Route (BF-BOF or EAF) and Specific Emissions in tCO2e/t (e.g., 1.85 tCO2e/t) on the Declaration / Verifier Statement.
+Verifier Accreditation ID (e.g., AVR-... or EU-ACC-...) on the Verifier Statement.
+
+Readable Scans (if not digital PDF):
+
+Ensure scanned PDFs or photos are clear and not password-protected so SAP Document AI can OCR them cleanly. (Even if a label differs slightly, the Gemini safety net will fill in any missing critical field.)
+
+
+**No strict layout is required** — because of the **Gemini safety net** we just enabled (Note: We can replace the Gemini fallback with SAP AI Core/Generative AI Hub):
+
+- **Normal case (any layout):** Any readable PDF or image (tables, paragraphs, key-value pairs) will work. If the fast regex misses a field, Gemini automatically reads the SAP Document AI OCR text and extracts it.
+- **Only if Gemini is offline / out of quota (`429`):** Then the local regex fallback relies on these simple formats inside the text:
+  - **Weight:** number + `MT` (e.g., `850.0 MT`)
+  - **Heat/Batch ID:** `HT-...` / `HEAT-...` / `BATCH-...` (or after `Heat:` / `Batch:` / `Lot:` / `Cast:`)
+  - **Emissions:** decimal + `tCO2e/t` (e.g., `1.85 tCO2e/t`)
+  - **Route:** `BF-BOF` (`Blast Furnace`) or `EAF` (`Electric Arc`)
+  - **Verifier ID:** `AVR-...`, `EU-ACC-...`, `ISO-14065-...`, or `VER-YYYY-...`
+
+
+
+SAP Build Process Automation:
+
+In this project, there is an exact place where SAP Build Process Automation (SBPA) delivers genuine business value for SAP clients (without being overkill):
+
+1. Human-in-the-Loop (HITL) Exception & Supplier Escalation (Highest ROI)
+Current gap: When a package scores < 100 (HUMAN_REVIEW_REQUIRED), it just waits in the app until someone manually checks it and clicks a review button.
+With SBPA: Whenever readiness_status = HUMAN_REVIEW_REQUIRED, the backend triggers an SBPA workflow that:
+Routes the discrepancy (e.g., 1250.0 MT vs 1248.6 MT) to the Compliance Officer in SAP Build Work Zone → My Inbox with SLAs, auto-escalation, and out-of-office delegation.
+Automates Supplier Clarification: if "Request Clarification" is chosen, SBPA emails the supplier/freight forwarder and tracks the corrected upload before closing the case.
+Produces an auditor-grade approval trail for EU CBAM inspections.
+
+
+Here is the exact, step-by-step guide to **Create, Release, and Deploy** your SBPA project for **CarbonTrace** (takes ~10 minutes):
+
+---
+
+### Step 1: Create the SBPA Project
+1. Open **SAP Build Process Automation** Lobby in your BTP subaccount.
+2. Click **Create** → **Build an Automated Process** → **Process Automation**.
+3. Enter **Project Name:** `CarbonTrace_CBAM_Review` → click **Create**.
+
+---
+
+### Step 2: Create the Process & Input Trigger
+1. Inside the project, click **Create** → **Process**.
+2. Name it: `CBAM_Exception_Review_Process` → click **Create**.
+3. Click **Add a Trigger** → choose **API Trigger** (so our Python backend can start it automatically).
+4. In the right panel, under **Process Inputs**, click **Configure** → **Add Input** and add these **6 String/Number inputs**:
+   - `package_id` (String)
+   - `package_name` (String)
+   - `supplier_name` (String)
+   - `cn_code` (String)
+   - `overall_score` (Number)
+   - `findings_summary` (String)
+
+---
+
+### Step 3: Create the Approval Form (for My Inbox)
+1. In the Process canvas, click **+** after the API Trigger → **Approval** → **Blank Form** (or **New Form**).
+2. Name it: `CBAM_Exception_Review_Form` → click **Open Editor**.
+3. Drag these **Read-Only Display Fields** onto the form:
+   - `Package ID` (Text)
+   - `Package Name` (Text)
+   - `Supplier Name` (Text)
+   - `CN Code` (Text)
+   - `Readiness Score` (Number)
+   - `Audit Findings Summary` (Text Area)
+4. Drag **1 Editable Input Field** onto the form:
+   - `Review Comments` (Text Area — mark as **Required**)
+5. Under **Decision / Buttons** (bottom of form), keep **Approve** (`ACKNOWLEDGE_AND_OVERRIDE`) and **Reject** (`REJECT_PACKAGE`) — or add a 3rd button **Request Clarification**.
+6. Click **Save** and close the Form Editor.
+
+---
+
+### Step 4: Bind Form Fields & Approver
+1. Back in the Process canvas, click the **Approval Form** step:
+   - **Subject:** `CBAM Audit Review Required: <package_name> (Score: <overall_score>/100)`
+   - **Recipients (Users):** Enter **your own BTP email** (for testing).
+2. Open the **Inputs** tab of the Form step and map the 6 **Process Inputs** (`package_id`, `package_name`, `supplier_name`, `cn_code`, `overall_score`, `findings_summary`) to the 6 Read-Only Form fields.
+3. Click **Save**.
+
+---
+
+### Step 5: Release & Deploy
+1. Top-right of the project: click **Release** → enter version `1.0.0` → **Release**.
+2. Once released, click **Deploy** (top-right) → select your environment (`Public` / default) → **Deploy**.
+3. Go to **SAP BTP Cockpit → Monitoring → Processes and Workflows** (or inside SBPA **Monitor → Manage → Processes**) and copy:
+   - The **Process Definition ID** (e.g., `us10.xxx.carbontracecbamreview.cBAM_Exception_Review_Process`)
+   - Your **SBPA Service Key** (`url`, `uaa.url`, `uaa.clientid`, `uaa.clientsecret`) from BTP Cockpit → **Instances and Subscriptions**.
+
+Once you paste those into `.env` (or share the Definition ID), I'll wire up the Python integration immediately!
+
+
+1. Database Changes (database.py)
+
+Created a new SQLite table called dox_documents.
+
+It stores:
+
+file_hash: Unique fingerprint of the document.
+job_id: SAP Document AI processing job ID.
+filename: Original document name.
+pages_json: Extracted OCR text and pages.
+extraction_json: Structured extraction results.
+created_at: Processing timestamp.
+2. Backend Changes (sap_dox_extractor.py)
+
+Before calling SAP Document AI, Python calculates the document's SHA-256 hash.
+
+Example:
+
+First Upload:
+
+User uploads invoice.pdf.
+Python generates its SHA-256 hash.
+SQLite lookup returns no matching record.
+SAP Document AI processes the document.
+Results and job ID are saved in SQLite.
+
+Second Upload:
+
+User uploads the same PDF.
+Python generates the same SHA-256 hash.
+SQLite finds the existing record.
+Stored OCR results are returned immediately.
+No SAP Document AI API call is made.
+
+
+Baseline documents:
+
+The RAG Assistant and baseline checks use **2 sources** together:
+
+### 1. Official EU Regulations & Standards (in `REGULATORY_CHUNKS`)
+1. **Regulation (EU) 2023/956** — CBAM Regulation (Articles 6, 7, and Annex IV Section 3: scope, CN codes `7201–7229` / `7301–7326`, embedded emissions, precursors)
+2. **Implementing Regulation (EU) 2025/2547** — Definitive Emissions Calculation Methodology (2026+)
+3. **Implementing Regulation (EU) 2025/2546** — Definitive Verification Principles & Assurance (2026+)
+4. **Implementing Regulation (EU) 2023/1773** — Transitional Reference (Articles 3, 8, Annex III: 5-document bundle & `BF-BOF`/`EAF` benchmarks)
+5. **Regulation (EU) 2018/2067 & ISO 14065 / EN 10204 3.1** — Verifier Accreditation & Mill Test Certificate standards
+6. **CarbonTrace Rule 1 (`RECON_4_WAY_QTY`)** — `±0.10 MT` 4-way quantity reconciliation tolerance
+
+### 2. Live User-Uploaded Shipment Documents (Per-Org)
+- Every PDF/Excel/CSV you upload (Supplier Declaration, Commercial Invoice, Bill of Lading, Mill Test Certificate, Verifier Statement) plus its extracted package summary is indexed dynamically into `_UPLOADED_CHUNKS_BY_ORG` so the RAG Assistant can answer questions about your specific shipment.
+
+
+SAP BPA:
+SAP Build Process Automation (SBPA) Features Used in CarbonTrace
+Process Builder & API Trigger: CBAM_Exception_Review_Process auto-triggered via REST (POST /workflow/rest/v1/workflow-instances) whenever an audit returns HUMAN_REVIEW_REQUIRED.
+Approval Forms & My Inbox: CBAM_Exception_Review_Form displays package/discrepancy details and captures mandatory review comments + Approve/Reject decisions in My Inbox.
+Dynamic Recipient Routing: Routes each review task dynamically to the logged-in compliance officer (reviewer_email), with UI warning if the email is hypothetical/demo.
+Automated Email Notifications: Sends email alerts to reviewer_email when paired with SBPA's Mail step / BTP Mail Destination (sap_process_automation_mail).
+Bi-Directional Status Sync & Callbacks:
+Localhost: Polls workflow/task/context APIs (POST /api/sbpa/sync/{package_id}) to pull My Inbox decisions back into CarbonTrace.
+Cloud Foundry: Supports push webhooks (POST /api/sbpa/callback).
+XSUAA OAuth2 Security: Secured via client_credentials bearer tokens against SAP BTP UAA.
+
+
+
+**Current Stage: ~75% — Pilot / Client-Demo Ready (needs 4 hardening steps for full Enterprise GO-LIVE):**
+
+### What’s Already Production-Grade
+- **Core Compliance Engine:** Deterministic CBAM rules (`2023/956`, `2025/2547`, `2025/2546`), 0–100 scoring, PDF export, and **155 passing tests**.
+- **Live SAP BTP Integrations:** **SAP Document AI** (with persistent SHA-256 deduplication) + **SAP Build Process Automation** (auto-trigger, My Inbox routing, sync/callback).
+- **Security & Guardrails:** Multi-tenant `org_id` isolation, `bcrypt` + JWT auth, Out-of-Domain RAG Guardrails, and live Cost/Trace Observability.
+
+### 4 Gaps to Close for Full Enterprise Production
+1. **Database:** Swap local SQLite for **PostgreSQL on BTP** or **SAP HANA Cloud** (required for Cloud Foundry persistence & scaling).
+2. **Enterprise AI:** Replace the free-tier Gemini key with **SAP AI Core (Generative AI Hub)** or **SAP DOX Premium** (enterprise SLA & data residency).
+3. **Auth & CORS:** Tighten `allow_origins=["*"]` in `main.py` and optionally wire **SAP XSUAA / IAS SSO**.
+4. **Deployment & Mail:** Add `manifest.yml`, deploy to Cloud Foundry, and finish `sap_process_automation_mail` in BTP Cockpit.
+
+
+We use a hybrid, tenant-isolated RAG architecture. Official EU CBAM regulations (2023/956, 2025/2547, 2025/2546) are stored as article-level semantic chunks, while uploaded shipment pages use recursive overlapping chunking (paragraphs → lines → sentences, 1,000-char chunks with 150-char overlap) to keep table rows and metrics intact. For scalability, we pair thread-safe chunk deduplication, an org-scoped LRU+TTL cache, and out-of-domain guardrails.
+
+CarbonTrace integrates Brevo Transactional Email API to deliver automated compliance alerts securely over HTTPS, overcoming corporate SMTP firewall restrictions.
+
+When an audit requires human review, the platform automatically notifies the authenticated Compliance Officer with shipment details, audit readiness score, identified discrepancies, and SAP workflow reference.
+
+Built-in safeguards prevent notifications to invalid or demonstration email addresses, eliminate duplicate alerts, and maintain delivery records for auditability.
+
+Validation: Successful live email delivery confirmed through Brevo.
+
+Business Value: Timely exception notifications, reduced manual follow-ups, improved compliance responsiveness, and stronger operational accountability.
+
+CarbonTrace uses a LangGraph-powered AI Agent to coordinate the audit process and help compliance teams resolve discrepancies efficiently.
+
+The agent manages document verification, quantity reconciliation, steel batch traceability, missing-document checks, and audit readiness assessment.
+
+Once verification is complete, the CBAM Investigation Agent analyzes findings, identifies possible root causes, explains potential business risks, and recommends corrective actions supported by documented evidence.
