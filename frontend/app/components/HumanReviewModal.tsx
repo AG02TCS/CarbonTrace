@@ -94,7 +94,7 @@ export default function HumanReviewModal({
             <div>
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
-                  Guardrail 6 Active
+                  HITL Trigger Active
                 </span>
                 <span className="text-xs font-mono font-bold text-slate-500">
                   {packageId}
@@ -191,8 +191,8 @@ export default function HumanReviewModal({
                   type="button"
                   onClick={() => setAction("ACKNOWLEDGE_AND_OVERRIDE")}
                   className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${action === "ACKNOWLEDGE_AND_OVERRIDE"
-                      ? "bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20 shadow-sm"
-                      : "bg-white border-slate-200 hover:border-slate-300"
+                    ? "bg-emerald-50 border-emerald-500 ring-2 ring-emerald-500/20 shadow-sm"
+                    : "bg-white border-slate-200 hover:border-slate-300"
                     }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
@@ -208,8 +208,8 @@ export default function HumanReviewModal({
                   type="button"
                   onClick={() => setAction("REQUEST_SUPPLIER_CLARIFICATION")}
                   className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${action === "REQUEST_SUPPLIER_CLARIFICATION"
-                      ? "bg-amber-50 border-amber-500 ring-2 ring-amber-500/20 shadow-sm"
-                      : "bg-white border-slate-200 hover:border-slate-300"
+                    ? "bg-amber-50 border-amber-500 ring-2 ring-amber-500/20 shadow-sm"
+                    : "bg-white border-slate-200 hover:border-slate-300"
                     }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
@@ -225,8 +225,8 @@ export default function HumanReviewModal({
                   type="button"
                   onClick={() => setAction("REJECT_PACKAGE")}
                   className={`p-3 rounded-2xl border text-left transition-all cursor-pointer flex flex-col justify-between ${action === "REJECT_PACKAGE"
-                      ? "bg-rose-50 border-rose-500 ring-2 ring-rose-500/20 shadow-sm"
-                      : "bg-white border-slate-200 hover:border-slate-300"
+                    ? "bg-rose-50 border-rose-500 ring-2 ring-rose-500/20 shadow-sm"
+                    : "bg-white border-slate-200 hover:border-slate-300"
                     }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">

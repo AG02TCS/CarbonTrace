@@ -479,7 +479,7 @@ class AuditReadinessScorer:
                 else:
                     risk_level = "MEDIUM"
                 notes = (
-                    f"GUARDRAIL 6 TRIGGERED: Status automatically set to HUMAN_REVIEW_REQUIRED. "
+                    f"HITL TRIGGERED: Status automatically set to HUMAN_REVIEW_REQUIRED. "
                     f"AUDIT_READY status is BLOCKED due to {len(unique_triggers)} active trigger(s). "
                     f"Requires Authorized Compliance Officer review and acknowledgement before submission."
                 )

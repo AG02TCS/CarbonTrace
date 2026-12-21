@@ -10,6 +10,7 @@ from models.schemas import SteelCBAMPackage, ExtractedValue
 from parsers.extraction_cache import extraction_cache
 from parsers.sap_dox_extractor import SapDocumentAIExtractor
 from tracing.langfuse_tracker import LangfuseTracker
+from verification.input_guardrails import sanitize_untrusted_text
 
 logger = logging.getLogger("GeminiExtractor")
 
@@ -135,13 +136,14 @@ class GeminiDocumentExtractor:
         Invokes gemini-1.5-flash with structured JSON output and exponential backoff.
         Extracts and logs token usage for cost monitoring via Langfuse.
         """
+        safe_text = sanitize_untrusted_text(text[:4000])
         prompt = f"""
 You are an expert CBAM (Carbon Border Adjustment Mechanism) document auditor for steel imports (CN 7201-7229).
 Analyze the following document named "{filename}".
 
 Document Text Content:
 \"\"\"
-{text[:4000]}
+{safe_text}
 \"\"\"
 
 Identify which of the 5 CBAM steel compliance document types this is:

@@ -137,10 +137,10 @@ class AuditPDFGenerator:
 
         # Guardrail 6: Human Review & Compliance Acknowledgement Section
         if scorecard.requires_human_review or scorecard.is_human_reviewed or scorecard.human_review_log:
-            story.append(Paragraph("Guardrail 6: Authorized Compliance Officer Review & Verification Status", heading_style))
+            story.append(Paragraph("HITL (Human-in-the-Loop): Authorized Compliance Officer Review & Verification Status", heading_style))
             
             review_rows = [
-                [Paragraph("<b>Guardrail 6 Status:</b>", body_style), Paragraph("<font color='#DC2626'><b>HUMAN REVIEW REQUIRED (AUDIT_READY BLOCKED)</b></font>" if scorecard.readiness_status == "HUMAN_REVIEW_REQUIRED" else "<font color='#16A34A'><b>REVIEWED & ACKNOWLEDGED BY AUTHORIZED COMPLIANCE OFFICER</b></font>", body_style)]
+                [Paragraph("<b>HITL Trigger Status:</b>", body_style), Paragraph("<font color='#DC2626'><b>HUMAN REVIEW REQUIRED (AUDIT_READY BLOCKED)</b></font>" if scorecard.readiness_status == "HUMAN_REVIEW_REQUIRED" else "<font color='#16A34A'><b>REVIEWED & ACKNOWLEDGED BY AUTHORIZED COMPLIANCE OFFICER</b></font>", body_style)]
             ]
             
             if scorecard.human_review_triggers:

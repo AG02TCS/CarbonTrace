@@ -145,7 +145,7 @@ export default function DiscrepancyMatrix({ findings }: DiscrepancyMatrixProps) 
                     {getSeverityBadge(f.severity)}
                     {(f.severity === "CRITICAL" || f.confidence < 0.70) && (
                       <span className="px-2 py-0.5 rounded-full text-[9px] font-black uppercase tracking-wider bg-rose-100 text-rose-900 border border-rose-300 w-fit">
-                        Guardrail 6 Trigger
+                        HITL Trigger
                       </span>
                     )}
                   </div>

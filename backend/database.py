@@ -124,9 +124,21 @@ def init_db():
                         created_at TEXT NOT NULL
                     );
 
+                    CREATE TABLE IF NOT EXISTS rag_embeddings (
+                        chunk_id TEXT NOT NULL,
+                        org_id TEXT NOT NULL,
+                        content_hash TEXT NOT NULL,
+                        model TEXT NOT NULL,
+                        embedding_blob BLOB NOT NULL,
+                        dim INTEGER NOT NULL,
+                        updated_at TEXT NOT NULL,
+                        PRIMARY KEY (chunk_id, org_id)
+                    );
+
                     CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
                     CREATE INDEX IF NOT EXISTS idx_users_org ON users(org_id);
                     CREATE INDEX IF NOT EXISTS idx_packages_org ON packages(org_id);
+                    CREATE INDEX IF NOT EXISTS idx_rag_embeddings_org ON rag_embeddings(org_id);
                 """)
         finally:
             conn.close()
@@ -732,5 +744,57 @@ def db_save_dox_document(
                     json.dumps(extraction or {}),
                     now,
                 ))
+        finally:
+            conn.close()
+
+
+def db_get_rag_embeddings(org_ids: List[str], model: str) -> Dict[tuple, tuple]:
+    """Load persisted RAG embeddings keyed by (chunk_id, org_id) -> (content_hash, embedding_blob, dim)."""
+    if not org_ids:
+        return {}
+    placeholders = ",".join(["?"] * len(org_ids))
+    with _lock:
+        conn = get_db_connection()
+        try:
+            rows = conn.execute(
+                f"""
+                SELECT chunk_id, org_id, content_hash, embedding_blob, dim
+                FROM rag_embeddings
+                WHERE org_id IN ({placeholders}) AND model = ?
+                """,
+                (*org_ids, model),
+            ).fetchall()
+            return {
+                (r["chunk_id"], r["org_id"]): (r["content_hash"], r["embedding_blob"], r["dim"])
+                for r in rows
+            }
+        finally:
+            conn.close()
+
+
+def db_save_rag_embeddings_batch(records: List[tuple]) -> None:
+    """Batch-upsert RAG embeddings: [(chunk_id, org_id, content_hash, model, embedding_blob, dim)]."""
+    if not records:
+        return
+    now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    with _lock:
+        conn = get_db_connection()
+        try:
+            with conn:
+                conn.executemany(
+                    """
+                    INSERT INTO rag_embeddings (
+                        chunk_id, org_id, content_hash, model, embedding_blob, dim, updated_at
+                    )
+                    VALUES (?, ?, ?, ?, ?, ?, ?)
+                    ON CONFLICT(chunk_id, org_id) DO UPDATE SET
+                        content_hash=excluded.content_hash,
+                        model=excluded.model,
+                        embedding_blob=excluded.embedding_blob,
+                        dim=excluded.dim,
+                        updated_at=excluded.updated_at
+                    """,
+                    [(cid, oid, ch, m, blob, dim, now) for (cid, oid, ch, m, blob, dim) in records],
+                )
         finally:
             conn.close()

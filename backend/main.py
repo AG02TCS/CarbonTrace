@@ -38,6 +38,7 @@ from database import (
 )
 from agent.sap_sbpa_client import SapSbpaClient, normalize_sbpa_action
 from reports.email_notifier import EmailNotifier
+from verification.input_guardrails import check_rate_limit, MAX_RAG_QUERY_CHARS
 import config
 
 _email_notifications: Dict[str, Dict[str, Any]] = {}
@@ -558,7 +559,7 @@ def _apply_human_review(
         event_type="GUARDRAIL_HUMAN_REVIEW",
         tool_name=source,
         input_params={"package_id": package_id, "action": action, "reviewer": reviewer_email},
-        output_summary=f"Guardrail 6 Review Logged. Action: {action}. New Status: {new_scorecard.readiness_status}",
+        output_summary=f"HITL Review Logged. Action: {action}. New Status: {new_scorecard.readiness_status}",
         session_id=f"session-{package_id}"
     )
     LangfuseTracker.flush()
@@ -814,6 +815,16 @@ def query_regulatory_rag(
     current_user: UserRecord = Depends(get_current_user)
 ):
     """Answers user queries on CBAM steel regulations with grounded citations."""
+    if len(request.query or "") > MAX_RAG_QUERY_CHARS:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"Query exceeds maximum allowed length of {MAX_RAG_QUERY_CHARS} characters.",
+        )
+    if not check_rate_limit(current_user.user_id, max_requests=20, window_seconds=60):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Rate limit exceeded (max 20 RAG queries per minute). Please wait briefly.",
+        )
     t0 = time.time()
     res = SteelRegulatoryRAG.query(
         user_query=request.query,

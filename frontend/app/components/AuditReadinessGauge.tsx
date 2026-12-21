@@ -263,7 +263,7 @@ export default function AuditReadinessGauge({
               </div>
               <div>
                 <h4 className="text-xs font-black uppercase tracking-wider text-amber-950 flex items-center gap-2">
-                  <span>Guardrail 6 Triggered: Authorized Review Required</span>
+                  <span>HITL Triggered: Authorized Review Required</span>
                   <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 text-[10px] font-black border border-rose-300">
                     AUDIT_READY BLOCKED
                   </span>

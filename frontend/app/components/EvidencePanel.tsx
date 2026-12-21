@@ -53,7 +53,7 @@ export const EvidencePanel: React.FC<EvidencePanelProps> = ({ discrepancies }) =
         </div>
         <div className="flex items-center gap-2">
           <span className="self-start sm:self-center px-3 py-1 text-[11px] font-black rounded-full bg-amber-100 text-amber-900 border border-amber-300 shadow-xs">
-            Guardrail 6 Trigger
+            HITL Trigger
           </span>
           <span className="self-start sm:self-center px-3 py-1 text-[11px] font-mono font-black rounded-full bg-rose-50 text-rose-800 border border-rose-200 shadow-xs">
             RULE_QTY_RECON_01

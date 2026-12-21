@@ -90,7 +90,7 @@ export default function DocumentUploadModal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/40 backdrop-blur-sm p-4">
       <div className="bg-white border border-slate-200 rounded-3xl max-w-xl w-full p-6 shadow-2xl relative text-slate-900">
-        
+
         {/* Header */}
         <div className="flex items-center justify-between border-b border-slate-200 pb-3.5 mb-4">
           <div className="flex items-center space-x-3">
@@ -131,7 +131,7 @@ export default function DocumentUploadModal({
         )}
 
         <form onSubmit={handleSubmit} className="space-y-3.5">
-          
+
           {/* Package Details */}
           <div className="grid grid-cols-2 gap-3">
             <div>
@@ -235,7 +235,7 @@ export default function DocumentUploadModal({
               {isUploading ? (
                 <>
                   <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                  <span>Extracting with Gemini AI...</span>
+                  <span>Extracting Details...</span>
                 </>
               ) : (
                 <>

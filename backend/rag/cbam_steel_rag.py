@@ -8,6 +8,8 @@ from typing import List, Dict, Any, Set, Tuple, Optional
 from models.schemas import RagQueryRequest, RagQueryResponse, RagCitation
 import config
 from tracing.langfuse_tracker import observe, LangfuseTracker
+from verification.input_guardrails import detect_prompt_injection, sanitize_untrusted_text, MAX_RAG_QUERY_CHARS
+from rag.vector_store import HybridVectorStore
 
 try:
     import google.generativeai as genai
@@ -355,6 +357,9 @@ class SteelRegulatoryRAG:
             candidate_chunks.extend(user_chunks)
 
         scored_chunks: List[Tuple[Dict[str, Any], float]] = []
+        semantic_sims = HybridVectorStore.semantic_search(
+            query_lower, candidate_chunks, org_id=org_id, top_k=max(top_k * 2, 8)
+        )
 
         for chunk in candidate_chunks:
             score = 0.0
@@ -393,6 +398,11 @@ class SteelRegulatoryRAG:
             if any(t in query_lower for t in ["anomal", "finding", "issue", "error", "problem", "discrepanc", "layman", "rule", "wrong", "fail"]):
                 if chunk.get("node_type") in ("VERIFICATION_RULE", "PRODUCT", "DOCUMENT") or "Rule" in chunk.get("title", "") or "Reporting" in chunk.get("title", ""):
                     score += 0.60
+
+            # 7. Hybrid FAISS semantic similarity boost (preserves out-of-domain gate below 0.56)
+            sem_sim = semantic_sims.get(chunk["id"], 0.0)
+            if sem_sim >= 0.56 or (score > 0.0 and sem_sim >= 0.45):
+                score += round((sem_sim - 0.40) * 2.0, 4)
 
             # Normalize score into a bounded confidence between 0.72 and 0.98 if matched
             if score > 0.0:
@@ -746,7 +756,51 @@ class SteelRegulatoryRAG:
         4. Synthesize LLM answer via Gemini with deterministic fallback
         5. Return RagQueryResponse
         """
-        query_lower = user_query.lower()
+        query_clean = (user_query or "").strip()
+        if len(query_clean) > MAX_RAG_QUERY_CHARS:
+            query_clean = query_clean[:MAX_RAG_QUERY_CHARS]
+        query_lower = query_clean.lower()
+
+        # Prompt-Injection / Jailbreak Guardrail (runs BEFORE domain keyword matching & LLM)
+        injection_reason = detect_prompt_injection(query_clean)
+        if injection_reason:
+            return RagQueryResponse(
+                query=user_query,
+                answer=(
+                    "### [Blocked: Security Guardrail] Disallowed Prompt Directive Detected\n\n"
+                    "Your query contains instruction-override or off-task generation patterns that are blocked "
+                    "by CarbonTrace's GO-LIVE security policy. Please ask a direct EU CBAM steel compliance or "
+                    "shipment verification question."
+                ),
+                citations=[],
+                governance_metadata={
+                    "governance_standard": "EU CBAM Pre-Audit Glassbox Governance",
+                    "model_version": "CarbonTrace Prompt-Injection Guardrail",
+                    "temperature": 0.0,
+                    "inference_mode": "Prompt-Injection Guardrail Enforcement",
+                    "grounding_sources": "None (Blocked by Input Security Guardrail)",
+                    "groundedness_score_pct": 0,
+                    "evidence_coverage": "0 of 4 required evidence dimensions matched (Blocked)",
+                    "what_was_found": [injection_reason],
+                    "what_supports_it": [],
+                    "exact_evidence_sources": [],
+                    "what_is_assumed": [],
+                    "what_is_missing": [],
+                    "accountability": {
+                        "accountable_party": "CarbonTrace Input Security Policy",
+                        "regulatory_mandate": "Strict Prompt Isolation",
+                        "legal_status": "Blocked Prior to LLM Invocation",
+                        "action_required": "Rephrase as a direct CBAM regulatory or shipment audit question.",
+                    },
+                    "guardrails_enforced": [
+                        "Prompt-Injection & Jailbreak Filter",
+                        "Zero LLM Token Spend on Blocked Queries",
+                    ],
+                    "auditor_view_only_context": "Query blocked before retrieval or LLM invocation.",
+                    "requires_auditor_role": False,
+                    "auditor_disclaimer": "CarbonTrace enforces strict input boundary controls.",
+                },
+            )
 
         # If packages_store is provided and org_id chunks aren't cached, auto-index them
         if packages_store and org_id:
@@ -856,9 +910,9 @@ class SteelRegulatoryRAG:
             for chunk, score in scored_chunks
         ]
 
-        # 3. Synthesize context text for LLM
+        # 3. Synthesize context text for LLM (sanitize untrusted uploaded PDF text)
         context_str = "\n\n".join([
-            f"[{c['article']} - {c['title']}]\n{c['content']}"
+            f"[{c['article']} - {c['title']}]\n{sanitize_untrusted_text(c['content'])}"
             for c in top_chunks
         ])
 
