@@ -3,61 +3,31 @@ from models.schemas import (
     SteelCBAMPackage, AuditFinding, ReadinessScorecard, FindingSeverity,
     EvidenceProvenance, EvidenceDiscrepancy, HumanReviewLog
 )
+from parsers.number_normalizer import normalize_mass_to_mt
 from tracing.langfuse_tracker import observe
 
 class QuantityReconciliationTool:
     @staticmethod
+    def _collect_quantities_mt(package: SteelCBAMPackage) -> Dict[str, Tuple[str, int, float, str]]:
+        """Normalizes declared/invoice/BoL/mill-cert quantities (kg/lbs/EU-decimals) to Metric Tonnes."""
+        quantities: Dict[str, Tuple[str, int, float, str]] = {}
+        fields = (
+            ("Supplier Declaration", package.declared_quantity_mt),
+            ("Commercial Invoice", package.invoice_quantity_mt),
+            ("Bill of Lading", package.bol_quantity_mt),
+            ("Mill Test Certificate", package.mill_cert_quantity_mt),
+        )
+        for label, ev in fields:
+            if ev and getattr(ev, "value", None):
+                val = normalize_mass_to_mt(str(ev.value))
+                if val is not None:
+                    quantities[label] = (ev.doc_name, ev.page_num, val, ev.snippet)
+        return quantities
+
+    @staticmethod
     def get_discrepancies(package: SteelCBAMPackage) -> List[EvidenceDiscrepancy]:
         discrepancies = []
-        quantities: Dict[str, Tuple[str, int, float, str]] = {}
-
-        if package.declared_quantity_mt:
-            try:
-                val = float(package.declared_quantity_mt.value.replace("MT", "").strip())
-                quantities["Supplier Declaration"] = (
-                    package.declared_quantity_mt.doc_name,
-                    package.declared_quantity_mt.page_num,
-                    val,
-                    package.declared_quantity_mt.snippet
-                )
-            except ValueError:
-                pass
-
-        if package.invoice_quantity_mt:
-            try:
-                val = float(package.invoice_quantity_mt.value.replace("MT", "").strip())
-                quantities["Commercial Invoice"] = (
-                    package.invoice_quantity_mt.doc_name,
-                    package.invoice_quantity_mt.page_num,
-                    val,
-                    package.invoice_quantity_mt.snippet
-                )
-            except ValueError:
-                pass
-
-        if package.bol_quantity_mt:
-            try:
-                val = float(package.bol_quantity_mt.value.replace("MT", "").strip())
-                quantities["Bill of Lading"] = (
-                    package.bol_quantity_mt.doc_name,
-                    package.bol_quantity_mt.page_num,
-                    val,
-                    package.bol_quantity_mt.snippet
-                )
-            except ValueError:
-                pass
-
-        if package.mill_cert_quantity_mt:
-            try:
-                val = float(package.mill_cert_quantity_mt.value.replace("MT", "").strip())
-                quantities["Mill Test Certificate"] = (
-                    package.mill_cert_quantity_mt.doc_name,
-                    package.mill_cert_quantity_mt.page_num,
-                    val,
-                    package.mill_cert_quantity_mt.snippet
-                )
-            except ValueError:
-                pass
+        quantities = QuantityReconciliationTool._collect_quantities_mt(package)
 
         if len(quantities) < 2:
             return discrepancies
@@ -84,55 +54,7 @@ class QuantityReconciliationTool:
     @observe(name="QuantityReconciliationTool", as_type="span")
     def run(package: SteelCBAMPackage) -> List[AuditFinding]:
         findings = []
-        quantities: Dict[str, Tuple[str, int, float, str]] = {}
-
-        if package.declared_quantity_mt:
-            try:
-                val = float(package.declared_quantity_mt.value.replace("MT", "").strip())
-                quantities["Supplier Declaration"] = (
-                    package.declared_quantity_mt.doc_name,
-                    package.declared_quantity_mt.page_num,
-                    val,
-                    package.declared_quantity_mt.snippet
-                )
-            except ValueError:
-                pass
-
-        if package.invoice_quantity_mt:
-            try:
-                val = float(package.invoice_quantity_mt.value.replace("MT", "").strip())
-                quantities["Commercial Invoice"] = (
-                    package.invoice_quantity_mt.doc_name,
-                    package.invoice_quantity_mt.page_num,
-                    val,
-                    package.invoice_quantity_mt.snippet
-                )
-            except ValueError:
-                pass
-
-        if package.bol_quantity_mt:
-            try:
-                val = float(package.bol_quantity_mt.value.replace("MT", "").strip())
-                quantities["Bill of Lading"] = (
-                    package.bol_quantity_mt.doc_name,
-                    package.bol_quantity_mt.page_num,
-                    val,
-                    package.bol_quantity_mt.snippet
-                )
-            except ValueError:
-                pass
-
-        if package.mill_cert_quantity_mt:
-            try:
-                val = float(package.mill_cert_quantity_mt.value.replace("MT", "").strip())
-                quantities["Mill Test Certificate"] = (
-                    package.mill_cert_quantity_mt.doc_name,
-                    package.mill_cert_quantity_mt.page_num,
-                    val,
-                    package.mill_cert_quantity_mt.snippet
-                )
-            except ValueError:
-                pass
+        quantities = QuantityReconciliationTool._collect_quantities_mt(package)
 
         if len(quantities) < 2:
             return findings

@@ -9,6 +9,7 @@ import google.generativeai as genai
 from models.schemas import SteelCBAMPackage, ExtractedValue
 from parsers.extraction_cache import extraction_cache
 from parsers.sap_dox_extractor import SapDocumentAIExtractor
+from parsers.number_normalizer import normalize_mass_to_mt, parse_locale_float
 from tracing.langfuse_tracker import LangfuseTracker
 from verification.input_guardrails import sanitize_untrusted_text
 
@@ -126,6 +127,28 @@ class GeminiDocumentExtractor:
         ]
 
     @staticmethod
+    def _render_visual_parts(file_bytes: bytes, filename: str, file_type: str) -> List[Dict[str, Any]]:
+        """Builds Gemini multimodal image parts for scanned PDFs or image uploads."""
+        fn_lower = filename.lower()
+        if fn_lower.endswith((".png", ".jpg", ".jpeg")) or file_type in ("png", "jpg", "jpeg"):
+            mime = "image/png" if fn_lower.endswith(".png") or file_type == "png" else "image/jpeg"
+            return [{"mime_type": mime, "data": file_bytes}]
+
+        if fn_lower.endswith(".pdf") or file_type == "pdf":
+            try:
+                import fitz
+                doc = fitz.open(stream=file_bytes, filetype="pdf")
+                parts: List[Dict[str, Any]] = []
+                for idx in range(min(3, len(doc))):
+                    pix = doc[idx].get_pixmap(dpi=150)
+                    parts.append({"mime_type": "image/png", "data": pix.tobytes("png")})
+                doc.close()
+                return parts
+            except Exception as e:
+                logger.warning(f"Failed to rasterize scanned PDF {filename}: {e}")
+        return []
+
+    @staticmethod
     def _try_gemini_extraction(
         text: str,
         filename: str,
@@ -133,17 +156,21 @@ class GeminiDocumentExtractor:
         file_type: str
     ) -> Optional[Dict[str, Any]]:
         """
-        Invokes gemini-1.5-flash with structured JSON output and exponential backoff.
+        Invokes Gemini with structured JSON output (and multimodal vision fallback for scanned PDFs/images).
         Extracts and logs token usage for cost monitoring via Langfuse.
         """
         safe_text = sanitize_untrusted_text(text[:4000])
+        visual_parts: List[Dict[str, Any]] = []
+        if len(safe_text.strip()) < 40:
+            visual_parts = GeminiDocumentExtractor._render_visual_parts(file_bytes, filename, file_type)
+
         prompt = f"""
 You are an expert CBAM (Carbon Border Adjustment Mechanism) document auditor for steel imports (CN 7201-7229).
 Analyze the following document named "{filename}".
 
 Document Text Content:
 \"\"\"
-{safe_text}
+{safe_text if safe_text.strip() else "[Scanned or image-based document — inspect attached page image(s).]"}
 \"\"\"
 
 Identify which of the 5 CBAM steel compliance document types this is:
@@ -154,9 +181,9 @@ Identify which of the 5 CBAM steel compliance document types this is:
 - "verifier_statement": Third-Party Verifier Statement (AVR)
 
 Extract all relevant values with verbatim evidence snippets and page numbers:
-- quantity_mt: Total net mass/quantity in Metric Tons (float value, e.g. 1250.0)
-- heat_batch_id: Heat/Batch/Lot traceability number (string, e.g. "HEAT-88492-X")
-- specific_emissions: Specific direct emissions in tCO2e/t steel (float value, e.g. 1.85)
+- quantity_mt: Total net mass/quantity converted to Metric Tons (convert kg to MT by dividing by 1000, e.g. "1250.0 MT")
+- heat_batch_id: Heat/Batch/Lot/Cast/Melt traceability number (string, e.g. "HEAT-88492-X")
+- specific_emissions: Specific direct emissions in tCO2e/t steel (float value, e.g. "1.85 tCO2e/t")
 - production_route: Steelmaking route, either "EAF" (Electric Arc Furnace) or "BF-BOF" (Blast Furnace-Basic Oxygen Furnace)
 - verifier_accreditation_id: Verifier ISO 14065 / EU accreditation ID (string, e.g. "EU-ACC-VER-99824")
 
@@ -175,14 +202,20 @@ Return ONLY a valid JSON object matching this schema:
         for model_name in candidate_models:
             try:
                 model = genai.GenerativeModel(model_name)
+                contents: Any = [prompt, *visual_parts] if visual_parts else prompt
                 response = model.generate_content(
-                    prompt,
+                    contents,
                     generation_config={"response_mime_type": "application/json"}
                 )
                 
                 if response and response.text:
                     parsed_json = json.loads(response.text)
-                    parsed_json["extraction_method"] = f"Gemini AI ({model_name})"
+                    qty_field = parsed_json.get("quantity_mt")
+                    if isinstance(qty_field, dict) and qty_field.get("value"):
+                        norm_mt = normalize_mass_to_mt(str(qty_field["value"]))
+                        if norm_mt is not None:
+                            qty_field["value"] = f"{norm_mt} MT"
+                    parsed_json["extraction_method"] = f"Gemini AI{' Vision' if visual_parts else ''} ({model_name})"
                     parsed_json["_model_used"] = model_name
 
                     # ── Extract token usage from response metadata ──────────
@@ -254,26 +287,41 @@ Return ONLY a valid JSON object matching this schema:
             "_model_used": "none",
         }
 
-        # 2. Extract Quantity
-        qty_match = re.search(r'(?:quantity|weight|net mass|mass|total net mass|net weight)\s*(?:/\s*weight)?\s*[:=]?\s*([0-9,]+(?:\.[0-9]+)?)\s*(?:mt|tons?|metric tons?|kg)?', text, re.IGNORECASE)
+        # 2. Extract Quantity (supports US/EU decimals + kg/lbs/MT unit conversion)
+        qty_match = re.search(
+            r'(?:total\s*net\s*mass|net\s*mass|net\s*weight|gross\s*weight|shipped\s*weight|delivered\s*qty|billed\s*qty|quantity|weight|mass)\s*(?:/\s*weight)?\s*[:=]?\s*([0-9][0-9\s.,]*[0-9]|[0-9]+)\s*(kilograms?|kgs?|metric\s+tonnes?|metric\s+tons?|tonnes?|tons?|lbs?|pounds?|mt|t)?',
+            text,
+            re.IGNORECASE,
+        )
         if not qty_match:
-            qty_match = re.search(r'([0-9,]+(?:\.[0-9]+)?)\s*MT', text, re.IGNORECASE)
+            qty_match = re.search(
+                r'([0-9][0-9\s.,]*[0-9]|[0-9]+)\s*(kilograms?|kgs?|metric\s+tonnes?|metric\s+tons?|tonnes?|tons?|mt)\b',
+                text,
+                re.IGNORECASE,
+            )
 
         if qty_match:
-            val_str = qty_match.group(1).replace(",", "")
-            start_idx = max(0, qty_match.start() - 20)
-            end_idx = min(len(text), qty_match.end() + 30)
-            result["quantity_mt"] = {
-                "value": f"{val_str} MT",
-                "snippet": text[start_idx:end_idx].strip(),
-                "page_num": 1,
-                "confidence": 0.85
-            }
+            raw_num = qty_match.group(1)
+            unit_str = qty_match.group(2) or ""
+            norm_mt = normalize_mass_to_mt(raw_num, unit_hint=unit_str)
+            if norm_mt is not None:
+                start_idx = max(0, qty_match.start() - 20)
+                end_idx = min(len(text), qty_match.end() + 30)
+                result["quantity_mt"] = {
+                    "value": f"{norm_mt} MT",
+                    "snippet": text[start_idx:end_idx].strip(),
+                    "page_num": 1,
+                    "confidence": 0.85
+                }
 
         # 3. Extract Heat/Batch ID
         heat_match = re.search(r'\b(HT-[A-Z0-9\-]+|HEAT-[A-Z0-9\-]+|BATCH-[A-Z0-9\-]+)\b', text, re.IGNORECASE)
         if not heat_match:
-            heat_match = re.search(r'(?:heat|batch|lot|cast)(?:[^\n:]*?)[:=]\s*([A-Z0-9\-]+)', text, re.IGNORECASE)
+            heat_match = re.search(
+                r'(?:heat|batch|lot|cast|melt|charge|coil)(?:\s*(?:id|no\.?|number|#))?(?:[^\n:]*?)[:=]\s*([A-Z0-9][A-Z0-9\-/]+)',
+                text,
+                re.IGNORECASE,
+            )
 
         if heat_match:
             start_idx = max(0, heat_match.start() - 20)
@@ -285,17 +333,19 @@ Return ONLY a valid JSON object matching this schema:
                 "confidence": 0.90
             }
 
-        # 4. Extract Specific Emissions
-        emissions_match = re.search(r'([0-9]+\.[0-9]+)\s*(?:tco2e/t|co2|emissions)', text, re.IGNORECASE)
+        # 4. Extract Specific Emissions (supports both '.' and ',' decimals)
+        emissions_match = re.search(r'([0-9]+[.,][0-9]+)\s*(?:tco2e/t|tco2/t|co2e?|emissions)', text, re.IGNORECASE)
         if emissions_match:
-            start_idx = max(0, emissions_match.start() - 20)
-            end_idx = min(len(text), emissions_match.end() + 30)
-            result["specific_emissions"] = {
-                "value": f"{emissions_match.group(1)} tCO2e/t",
-                "snippet": text[start_idx:end_idx].strip(),
-                "page_num": 1,
-                "confidence": 0.88
-            }
+            em_val = parse_locale_float(emissions_match.group(1))
+            if em_val is not None:
+                start_idx = max(0, emissions_match.start() - 20)
+                end_idx = min(len(text), emissions_match.end() + 30)
+                result["specific_emissions"] = {
+                    "value": f"{em_val} tCO2e/t",
+                    "snippet": text[start_idx:end_idx].strip(),
+                    "page_num": 1,
+                    "confidence": 0.88
+                }
 
         # 5. Extract Production Route
         if "BF-BOF" in text or "Blast Furnace" in text:

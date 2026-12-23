@@ -2,7 +2,7 @@ import sys
 import os
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from fastapi import FastAPI, HTTPException, UploadFile, File, Response, Depends, Form, Header, status
+from fastapi import FastAPI, HTTPException, UploadFile, File, Response, Depends, Form, Header, BackgroundTasks, status
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Dict, Any, Optional
 from datetime import datetime
@@ -445,6 +445,7 @@ def get_saved_scorecard(
 @observe(name="API-RunAudit")
 def run_audit(
     package_id: str,
+    background_tasks: BackgroundTasks,
     current_user: UserRecord = Depends(get_current_user)
 ):
     """Executes the LangGraph Audit Workflow + Deterministic Verification Engine on the specified package."""
@@ -502,7 +503,7 @@ def run_audit(
         latency_ms=int((t1 - t0) * 1000),
         session_id=f"session-{package_id}"
     )
-    LangfuseTracker.flush()
+    background_tasks.add_task(LangfuseTracker.flush)
 
     return scorecard
 
@@ -515,6 +516,7 @@ def _apply_human_review(
     action: str,
     comments: str,
     source: str = "ComplianceOfficerReview",
+    background_tasks: Optional[BackgroundTasks] = None,
 ) -> Dict[str, Any]:
     """Shared helper to record a human review, re-verify the package, and update caches/DB."""
     package = packages_db[package_id]
@@ -562,7 +564,10 @@ def _apply_human_review(
         output_summary=f"HITL Review Logged. Action: {action}. New Status: {new_scorecard.readiness_status}",
         session_id=f"session-{package_id}"
     )
-    LangfuseTracker.flush()
+    if background_tasks is not None:
+        background_tasks.add_task(LangfuseTracker.flush)
+    else:
+        LangfuseTracker.flush()
 
     return {
         "message": "Human review recorded and package re-verified successfully",
@@ -580,6 +585,7 @@ def _apply_human_review(
 def review_package(
     package_id: str,
     review_req: HumanReviewRequest,
+    background_tasks: BackgroundTasks,
     current_user: UserRecord = Depends(get_current_user)
 ):
     """
@@ -607,12 +613,14 @@ def review_package(
         action=review_req.action,
         comments=review_req.comments,
         source="ComplianceOfficerReview",
+        background_tasks=background_tasks,
     )
 
 
 @app.post("/api/sbpa/callback", response_model=Dict[str, Any])
 def sbpa_callback(
     payload: Dict[str, Any],
+    background_tasks: BackgroundTasks,
     x_sbpa_secret: Optional[str] = Header(default=None),
 ):
     """
@@ -651,6 +659,7 @@ def sbpa_callback(
         action=action,
         comments=comments,
         source="SapSbpaCallback",
+        background_tasks=background_tasks,
     )
 
 
@@ -670,7 +679,7 @@ def get_sbpa_status(package_id: str, current_user: UserRecord = Depends(get_curr
 
 
 @app.post("/api/sbpa/sync/{package_id}", response_model=Dict[str, Any])
-def sync_sbpa_status(package_id: str, current_user: UserRecord = Depends(get_current_user)):
+def sync_sbpa_status(package_id: str, background_tasks: BackgroundTasks, current_user: UserRecord = Depends(get_current_user)):
     """
     Poll SAP Build Process Automation for the workflow outcome (works on localhost without ngrok)
     and apply the My Inbox decision/comments if completed.
@@ -712,6 +721,7 @@ def sync_sbpa_status(package_id: str, current_user: UserRecord = Depends(get_cur
             action=outcome["action"],
             comments=outcome["comments"],
             source="SapSbpaSync",
+            background_tasks=background_tasks,
         )
         return {"status": "COMPLETED", "synced": True, **result}
 
@@ -764,6 +774,7 @@ def reset_package_review(
 @observe(name="API-DeletePackage")
 def delete_package_endpoint(
     package_id: str,
+    background_tasks: BackgroundTasks,
     current_user: UserRecord = Depends(get_current_user)
 ):
     """Permanently deletes a package, its stored documents, and its audit scorecard."""
@@ -800,7 +811,7 @@ def delete_package_endpoint(
         output_summary=f"Package {package_id} deleted by {current_user.email}",
         session_id=f"session-{package_id}"
     )
-    LangfuseTracker.flush()
+    background_tasks.add_task(LangfuseTracker.flush)
 
     return {
         "status": "SUCCESS",
@@ -812,6 +823,7 @@ def delete_package_endpoint(
 @observe(name="API-RagQuery")
 def query_regulatory_rag(
     request: RagQueryRequest,
+    background_tasks: BackgroundTasks,
     current_user: UserRecord = Depends(get_current_user)
 ):
     """Answers user queries on CBAM steel regulations with grounded citations."""
@@ -841,7 +853,7 @@ def query_regulatory_rag(
         output_summary=f"Found {len(res.citations)} regulatory citations.",
         latency_ms=int((t1 - t0) * 1000)
     )
-    LangfuseTracker.flush()
+    background_tasks.add_task(LangfuseTracker.flush)
 
     return res
 
@@ -849,6 +861,7 @@ def query_regulatory_rag(
 @observe(name="API-GeneratePDFReport")
 def generate_pdf_report(
     package_id: str,
+    background_tasks: BackgroundTasks,
     current_user: UserRecord = Depends(get_current_user)
 ):
     """Generates a downloadable ReportLab PDF audit readiness report."""
@@ -878,7 +891,7 @@ def generate_pdf_report(
         scorecard_cache.put(package_id, scorecard)
 
     pdf_bytes = AuditPDFGenerator.generate(scorecard)
-    LangfuseTracker.flush()
+    background_tasks.add_task(LangfuseTracker.flush)
     
     return Response(
         content=pdf_bytes,

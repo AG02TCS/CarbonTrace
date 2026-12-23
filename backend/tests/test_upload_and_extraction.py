@@ -110,3 +110,54 @@ def test_review_package_api_endpoint():
     assert review_data["human_review_log"]["action"] == "ACKNOWLEDGE_AND_OVERRIDE"
     assert review_data["human_review_log"]["reviewer_email"] == "reviewer@steel.com"
 
+
+def test_european_decimals_and_kg_unit_normalization():
+    from parsers.number_normalizer import normalize_mass_to_mt
+
+    assert normalize_mass_to_mt("1.250,50 MT") == 1250.5
+    assert normalize_mass_to_mt("250,000 kg") == 250.0
+    assert normalize_mass_to_mt("1.250.000 kg") == 1250.0
+
+    eu_text = """
+    MILL TEST CERTIFICATE
+    Gross Weight: 250,000 kg
+    Cast No.: NL-2026-8841
+    Specific Emissions: 1,85 tCO2e/t
+    """
+    res = GeminiDocumentExtractor._regex_fallback_extraction(eu_text, "doc_04.pdf")
+    assert res["doc_type"] == "mill_cert"
+    assert res["quantity_mt"]["value"] == "250.0 MT"
+    assert res["heat_batch_id"]["value"] == "NL-2026-8841"
+    assert res["specific_emissions"]["value"] == "1.85 tCO2e/t"
+
+
+def test_quantity_reconciliation_handles_mixed_units_and_eu_format():
+    from models.schemas import SteelCBAMPackage, ExtractedValue
+    from verification.steel_engine import QuantityReconciliationTool
+
+    pkg = SteelCBAMPackage(
+        package_id="pkg_unit_test",
+        package_name="Mixed Unit Test",
+        supplier_name="Test Mill",
+        cn_code="7208",
+        declared_quantity_mt=ExtractedValue(value="250.0 MT", doc_name="dec.pdf", page_num=1, snippet="250.0 MT"),
+        invoice_quantity_mt=ExtractedValue(value="250,000 kg", doc_name="inv.pdf", page_num=1, snippet="250,000 kg"),
+        bol_quantity_mt=ExtractedValue(value="250,00 MT", doc_name="bol.pdf", page_num=1, snippet="250,00 MT"),
+    )
+    assert QuantityReconciliationTool.get_discrepancies(pkg) == []
+
+
+def test_scanned_pdf_renders_visual_parts_for_gemini_vision():
+    import fitz
+
+    doc = fitz.open()
+    doc.new_page()
+    pdf_bytes = doc.tobytes()
+    doc.close()
+
+    parts = GeminiDocumentExtractor._render_visual_parts(pdf_bytes, "scan.pdf", "pdf")
+    assert len(parts) == 1
+    assert parts[0]["mime_type"] == "image/png"
+    assert parts[0]["data"].startswith(b"\x89PNG")
+
+
