@@ -159,14 +159,14 @@ class GeminiDocumentExtractor:
         Invokes Gemini with structured JSON output (and multimodal vision fallback for scanned PDFs/images).
         Extracts and logs token usage for cost monitoring via Langfuse.
         """
-        safe_text = sanitize_untrusted_text(text[:4000])
+        safe_text = sanitize_untrusted_text(text[:12000])
         visual_parts: List[Dict[str, Any]] = []
         if len(safe_text.strip()) < 40:
             visual_parts = GeminiDocumentExtractor._render_visual_parts(file_bytes, filename, file_type)
 
         prompt = f"""
-You are an expert CBAM (Carbon Border Adjustment Mechanism) document auditor for steel imports (CN 7201-7229).
-Analyze the following document named "{filename}".
+You are an expert CBAM (Carbon Border Adjustment Mechanism) document auditor for steel imports (CN 7201-7229, 7301-7326).
+Analyze the following document named "{filename}" (may be English or non-English such as German, Dutch, Turkish, or Italian).
 
 Document Text Content:
 \"\"\"
@@ -181,8 +181,8 @@ Identify which of the 5 CBAM steel compliance document types this is:
 - "verifier_statement": Third-Party Verifier Statement (AVR)
 
 Extract all relevant values with verbatim evidence snippets and page numbers:
-- quantity_mt: Total net mass/quantity converted to Metric Tons (convert kg to MT by dividing by 1000, e.g. "1250.0 MT")
-- heat_batch_id: Heat/Batch/Lot/Cast/Melt traceability number (string, e.g. "HEAT-88492-X")
+- quantity_mt: Total NET mass/weight of steel converted to Metric Tons (if multiple steel line items exist, sum their net weights; NEVER use gross or tare weight if net weight is present; convert kg to MT by dividing by 1000, e.g. "1250.0 MT")
+- heat_batch_id: Heat/Batch/Lot/Cast/Melt/Charge traceability number (string, e.g. "HEAT-88492-X")
 - specific_emissions: Specific direct emissions in tCO2e/t steel (float value, e.g. "1.85 tCO2e/t")
 - production_route: Steelmaking route, either "EAF" (Electric Arc Furnace) or "BF-BOF" (Blast Furnace-Basic Oxygen Furnace)
 - verifier_accreditation_id: Verifier ISO 14065 / EU accreditation ID (string, e.g. "EU-ACC-VER-99824")
