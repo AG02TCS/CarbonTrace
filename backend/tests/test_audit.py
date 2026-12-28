@@ -130,7 +130,10 @@ def test_langgraph_agent_invocation():
         "scorecard": None,
         "trace_logs": []
     }
-    final_state = audit_agent.invoke(initial_state)
+    final_state = audit_agent.invoke(
+        initial_state,
+        config={"configurable": {"thread_id": "test_pkg_a"}},
+    )
     assert final_state["scorecard"] is not None
     assert final_state["scorecard"].overall_score >= 90
     assert final_state["scorecard"].readiness_status == "AUDIT_READY"
@@ -151,3 +154,35 @@ def test_pdf_generation():
     pdf_bytes = AuditPDFGenerator.generate(scorecard)
     assert len(pdf_bytes) > 500
     assert pdf_bytes.startswith(b"%PDF")
+
+
+def test_langgraph_hitl_interrupt_and_resume():
+    from agent.audit_graph import run_audit_workflow, resume_audit_with_review
+
+    pkgs = get_demo_packages()
+    pkg_b = pkgs["pkg_steel_b"].model_copy(deep=True)
+    paused_state = run_audit_workflow({
+        "package": pkg_b,
+        "findings": [],
+        "scorecard": None,
+        "investigation_report": None,
+        "trace_logs": [],
+    })
+    assert "__interrupt__" in paused_state
+    assert paused_state["scorecard"].readiness_status == "HUMAN_REVIEW_REQUIRED"
+
+    resumed_state = resume_audit_with_review(
+        pkg_b,
+        {
+            "reviewer_id": "usr_officer",
+            "reviewer_name": "Compliance Officer",
+            "reviewer_email": "officer@steel.com",
+            "role": "Compliance Officer",
+            "action": "REJECT_PACKAGE",
+            "comments": "Rejected at LangGraph checkpoint.",
+            "timestamp": "2026-12-28T07:00:00Z",
+            "triggers": paused_state["scorecard"].human_review_triggers,
+        },
+    )
+    assert resumed_state["scorecard"].readiness_status == "REJECTED"
+    assert any("Resumed from checkpoint" in log.get("message", "") for log in resumed_state["trace_logs"])

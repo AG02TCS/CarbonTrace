@@ -94,7 +94,7 @@ export default function HumanReviewModal({
             <div>
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-100 text-amber-900 border border-amber-300">
-                  HITL Trigger Active
+                  Human Review Active
                 </span>
                 <span className="text-xs font-mono font-bold text-slate-500">
                   {packageId}

@@ -5,10 +5,12 @@
 @layer base {
   body {
     font-family: var(--font-jakarta), system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background-color: #f8fafc;
-    background-image: 
-      radial-gradient(ellipse 90% 40% at 50% -10%, rgba(219, 234, 254, 0.7), transparent 70%),
-      radial-gradient(ellipse 60% 30% at 90% 100%, rgba(209, 250, 229, 0.5), transparent 70%);
+    background-color: #f1f5f9;
+    background-image:
+      radial-gradient(rgba(148, 163, 184, 0.28) 1px, transparent 1px),
+      radial-gradient(ellipse 85% 45% at 50% -10%, rgba(191, 219, 254, 0.65), transparent 70%),
+      radial-gradient(ellipse 60% 35% at 92% 100%, rgba(167, 243, 208, 0.45), transparent 70%);
+    background-size: 24px 24px, 100% 100%, 100% 100%;
     background-attachment: fixed;
     color: #0f172a;
     overflow-x: hidden;

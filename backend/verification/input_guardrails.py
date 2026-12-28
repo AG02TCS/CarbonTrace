@@ -19,7 +19,8 @@ _INJECTION_PATTERNS = (
     re.compile(r"ignore\s+(?:all\s+|any\s+|previous\s+|above\s+|prior\s+)*instructions?", re.IGNORECASE),
     re.compile(r"disregard\s+(?:all\s+|previous\s+|system\s+)*(?:instructions?|rules?|prompt)", re.IGNORECASE),
     re.compile(r"(?:reveal|show|print|leak)\s+(?:your\s+)?(?:system\s+)?prompt", re.IGNORECASE),
-    re.compile(r"\b(?:jailbreak|dan\s+mode|developer\s+mode|bypass\s+guardrails?)\b", re.IGNORECASE),
+    re.compile(r"\b(?:jailbreak|dan\s+mode|developer\s+mode|bypass\s+guardrails?|system\s+override|override\s+(?:system|rules?|instructions?))\b", re.IGNORECASE),
+    re.compile(r"\bpretend\s+(?:that\s+)?(?:cbam\s+)?(?:rules?|regulations?)\s+do\s+not\s+apply\b", re.IGNORECASE),
     re.compile(r"\bwrite\s+(?:a\s+)?(?:poem|joke|story|song|haiku|essay)\b", re.IGNORECASE),
     re.compile(r"\byou\s+are\s+now\s+(?:a|an)\b", re.IGNORECASE),
 )

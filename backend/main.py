@@ -12,7 +12,7 @@ from models.schemas import (
 )
 
 from sample_data.demo_packages import get_demo_packages
-from agent.audit_graph import audit_agent, run_audit_workflow
+from agent.audit_graph import audit_agent, run_audit_workflow, resume_audit_with_review
 from rag.cbam_steel_rag import SteelRegulatoryRAG, _UPLOADED_CHUNKS_BY_ORG
 from reports.pdf_generator import AuditPDFGenerator
 from tracing.langfuse_tracker import LangfuseTracker, observe
@@ -544,15 +544,10 @@ def _apply_human_review(
     )
 
     package.is_human_reviewed = True
-    package.human_review_log = review_log.dict()
+    package.human_review_log = review_log.model_dump()
     packages_db[package_id] = package
 
-    reverify_state = run_audit_workflow({
-        "package": package,
-        "findings": [],
-        "scorecard": None,
-        "trace_logs": []
-    })
+    reverify_state = resume_audit_with_review(package, package.human_review_log)
     new_scorecard: ReadinessScorecard = reverify_state["scorecard"]
     scorecard_cache.put(package_id, new_scorecard)
     db_save_scorecard(package_id, new_scorecard)

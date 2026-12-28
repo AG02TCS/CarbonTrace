@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from "recharts";
 import { Activity, RefreshCw, Trash2 } from "./Icons";
 import { useAuth } from "../context/AuthContext";
 
@@ -217,24 +218,57 @@ export default function LangfuseObservability() {
               </div>
             </div>
 
-            {/* Per-Operation Breakdown */}
+            {/* Per-Operation Breakdown + Recharts Bar Chart */}
             <div className="bg-white/5 border border-white/10 rounded-2xl p-4 backdrop-blur-sm">
-              <div className="text-xs text-slate-400 font-bold uppercase tracking-wider mb-3">By Operation</div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="text-xs text-slate-400 font-bold uppercase tracking-wider">By Operation</div>
+                {typeof costData.cache_hit_rate_pct === "number" && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
+                    Cache Hit Rate: {costData.cache_hit_rate_pct.toFixed(0)}%
+                  </span>
+                )}
+              </div>
               {Object.keys(costData.by_operation).length === 0 ? (
                 <div className="text-xs text-slate-500 italic">No operations recorded yet.</div>
               ) : (
-                <div className="space-y-2">
-                  {Object.entries(costData.by_operation).map(([op, data]: [string, any]) => (
-                    <div key={op} className="flex items-center justify-between text-xs">
-                      <span className="text-slate-300 font-semibold">
-                        {op === "document_extraction" ? "📄 Extraction" : op === "rag_synthesis" ? "🔍 RAG" : op === "investigation_synthesis" ? "🔎 Investigation" : op}
-                      </span>
-                      <div className="text-right">
-                        <span className="text-white font-bold">{data.calls} calls</span>
-                        <span className="text-slate-500 ml-2">{formatTokens(data.total_tokens)} tokens</span>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+                  <div className="h-36 w-full">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart
+                        data={Object.entries(costData.by_operation).map(([op, data]: [string, any]) => ({
+                          name: op === "document_extraction" ? "Extraction" : op === "rag_synthesis" ? "RAG" : op === "investigation_synthesis" ? "Investigation" : op,
+                          tokens: data.total_tokens || 0,
+                          calls: data.calls || 0,
+                        }))}
+                        margin={{ top: 4, right: 12, left: 0, bottom: 4 }}
+                      >
+                        <XAxis dataKey="name" tick={{ fontSize: 11, fill: "#94a3b8" }} />
+                        <YAxis tick={{ fontSize: 10, fill: "#64748b" }} />
+                        <Tooltip
+                          formatter={(val: any) => [formatTokens(Number(val)), "Tokens"]}
+                          contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155", borderRadius: 10, fontSize: 12, color: "#f8fafc" }}
+                        />
+                        <Bar dataKey="tokens" radius={[6, 6, 0, 0]} barSize={28}>
+                          {Object.keys(costData.by_operation).map((_, idx) => (
+                            <Cell key={idx} fill={["#38bdf8", "#10b981", "#a78bfa", "#f59e0b"][idx % 4]} />
+                          ))}
+                        </Bar>
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                  <div className="space-y-2">
+                    {Object.entries(costData.by_operation).map(([op, data]: [string, any]) => (
+                      <div key={op} className="flex items-center justify-between text-xs bg-white/5 px-3 py-2 rounded-xl border border-white/5">
+                        <span className="text-slate-300 font-semibold">
+                          {op === "document_extraction" ? "📄 Extraction" : op === "rag_synthesis" ? "🔍 RAG" : op === "investigation_synthesis" ? "🔎 Investigation" : op}
+                        </span>
+                        <div className="text-right">
+                          <span className="text-white font-bold">{data.calls} calls</span>
+                          <span className="text-slate-400 ml-2">{formatTokens(data.total_tokens)} tokens</span>
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

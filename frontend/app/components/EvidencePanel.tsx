@@ -1,7 +1,10 @@
 'use client';
 
 import React from 'react';
+import { motion } from 'motion/react';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, Cell } from 'recharts';
 import { AlertTriangle, ShieldCheck } from './Icons';
+import { Badge, Card } from './ui/primitives';
 
 export interface EvidenceDiscrepancy {
   metric_name: string;
@@ -37,8 +40,31 @@ export const EvidencePanel: React.FC<EvidencePanelProps> = ({ discrepancies }) =
     );
   }
 
+  const parseNum = (s: string) => {
+    const n = parseFloat(String(s).replace(/[^0-9.\-]/g, ''));
+    return Number.isFinite(n) ? n : 0;
+  };
+
+  const chartData = [
+    {
+      name: discrepancies[0].baseline_doc.split('(')[0].trim(),
+      value: parseNum(discrepancies[0].baseline_value),
+      isBaseline: true,
+    },
+    ...discrepancies.map((d) => ({
+      name: d.conflicting_doc.split('(')[0].trim(),
+      value: parseNum(d.conflicting_value),
+      isBaseline: false,
+    })),
+  ];
+
   return (
-    <div className="bg-white border border-rose-200/90 rounded-2xl p-5 shadow-xl shadow-slate-900/5">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, delay: 0.05, ease: 'easeOut' }}
+    >
+    <Card className="border-rose-200/90 p-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 border-b border-rose-100 pb-3">
         <div className="flex items-center gap-3">
           <div className="p-2.5 rounded-xl bg-rose-50 text-rose-600 border border-rose-200 shadow-xs">
@@ -52,12 +78,37 @@ export const EvidencePanel: React.FC<EvidencePanelProps> = ({ discrepancies }) =
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className="self-start sm:self-center px-3 py-1 text-[11px] font-black rounded-full bg-amber-100 text-amber-900 border border-amber-300 shadow-xs">
-            HITL Trigger
+          <Badge variant="warning" className="text-[11px]">Human Review</Badge>
+          <Badge variant="danger" className="text-[11px] font-mono">RULE_QTY_RECON_01</Badge>
+        </div>
+      </div>
+
+      {/* Visual Comparison Bar Chart */}
+      <div className="mb-4 p-3.5 bg-slate-50/80 border border-slate-200/80 rounded-2xl">
+        <div className="flex items-center justify-between mb-2">
+          <span className="text-[11px] font-black uppercase tracking-wider text-slate-600">
+            Cross-Document Weight Comparison (MT)
           </span>
-          <span className="self-start sm:self-center px-3 py-1 text-[11px] font-mono font-black rounded-full bg-rose-50 text-rose-800 border border-rose-200 shadow-xs">
-            RULE_QTY_RECON_01
+          <span className="text-[11px] font-semibold text-slate-500">
+            Green = Baseline • Rose = Variance &gt; 0.10 MT
           </span>
+        </div>
+        <div className="h-36 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} layout="vertical" margin={{ top: 4, right: 24, left: 12, bottom: 4 }}>
+              <XAxis type="number" tick={{ fontSize: 11, fill: '#64748b' }} />
+              <YAxis type="category" dataKey="name" width={140} tick={{ fontSize: 11, fontWeight: 700, fill: '#334155' }} />
+              <Tooltip
+                formatter={(val: any) => [`${val} MT`, 'Reported Mass']}
+                contentStyle={{ borderRadius: 12, borderColor: '#e2e8f0', fontSize: 12 }}
+              />
+              <Bar dataKey="value" radius={[0, 8, 8, 0]} barSize={20}>
+                {chartData.map((entry, idx) => (
+                  <Cell key={idx} fill={entry.isBaseline ? '#10b981' : '#f43f5e'} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
         </div>
       </div>
 
@@ -100,6 +151,7 @@ export const EvidencePanel: React.FC<EvidencePanelProps> = ({ discrepancies }) =
           </tbody>
         </table>
       </div>
-    </div>
+    </Card>
+    </motion.div>
   );
 };

@@ -1,7 +1,10 @@
 "use client";
 
 import React from "react";
+import { motion } from "motion/react";
+import { RadialBarChart, RadialBar, PolarAngleAxis, ResponsiveContainer } from "recharts";
 import { ShieldCheck, AlertTriangle, FileText, Scale, Link, UserCheck, AlertCircle, Sparkles, RefreshCw } from "./Icons";
+import { Card } from "./ui/primitives";
 
 export interface HumanReviewLogData {
   reviewer_id: string;
@@ -55,63 +58,64 @@ export default function AuditReadinessGauge({
   const isReviewed = !!scorecard.is_human_reviewed && !!scorecard.human_review_log;
 
   // Score status colors
-  let ringColor = "stroke-emerald-500";
+  let ringHex = "#10b981";
   let textColor = "text-emerald-700";
   let badgeBg = "bg-emerald-50 text-emerald-800 border-emerald-200/90 shadow-xs";
   let StatusIcon = ShieldCheck;
 
   if (scorecard.readiness_status === "HUMAN_REVIEW_REQUIRED") {
-    ringColor = "stroke-amber-500";
+    ringHex = "#f59e0b";
     textColor = "text-amber-700";
     badgeBg = "bg-amber-100 text-amber-950 border-amber-300 shadow-sm font-black";
     StatusIcon = AlertTriangle;
   } else if (score < 65 && score >= 40) {
-    ringColor = "stroke-amber-500";
+    ringHex = "#f59e0b";
     textColor = "text-amber-700";
     badgeBg = "bg-amber-50 text-amber-800 border-amber-200/90 shadow-xs";
     StatusIcon = AlertTriangle;
   } else if (score < 40 || scorecard.readiness_status === "REJECTED") {
-    ringColor = "stroke-rose-500";
+    ringHex = "#f43f5e";
     textColor = "text-rose-700";
     badgeBg = "bg-rose-50 text-rose-800 border-rose-200/90 shadow-xs";
     StatusIcon = AlertTriangle;
   }
 
-  // Calculate SVG circle progress arc
-  const radius = 60;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (score / 100) * circumference;
+  const gaugeData = [{ name: "Readiness", value: score, fill: ringHex }];
 
   return (
-    <div className="bg-white border border-slate-200/90 rounded-3xl p-5 shadow-xl shadow-slate-900/5 space-y-4">
+    <motion.div
+      initial={{ opacity: 0, y: 10 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: 0.3, ease: "easeOut" }}
+    >
+    <Card className="p-5 space-y-4">
       
       {/* ── Main Gauge & Details Grid ── */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
         
-        {/* Left Column: Radial Score Gauge */}
-        <div className="lg:col-span-4 flex flex-col items-center justify-center p-4 bg-gradient-to-b from-slate-50 to-slate-100/60 rounded-2xl border border-slate-200/80 shadow-xs">
-          <div className="relative w-36 h-36 flex items-center justify-center">
-            <svg className="w-full h-full transform -rotate-90">
-              <circle
-                cx="72"
-                cy="72"
-                r={radius}
-                className="stroke-slate-200/80"
-                strokeWidth="12"
-                fill="transparent"
-              />
-              <circle
-                cx="72"
-                cy="72"
-                r={radius}
-                className={`${ringColor} transition-all duration-1000 ease-out`}
-                strokeWidth="12"
-                strokeDasharray={circumference}
-                strokeDashoffset={strokeDashoffset}
-                strokeLinecap="round"
-                fill="transparent"
-              />
-            </svg>
+        {/* Left Column: Recharts Radial Score Gauge */}
+        <div className="lg:col-span-4 flex flex-col items-center justify-center p-4 bg-gradient-to-b from-slate-50 to-slate-100/70 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div className="relative w-40 h-40 flex items-center justify-center">
+            <ResponsiveContainer width="100%" height="100%">
+              <RadialBarChart
+                cx="50%"
+                cy="50%"
+                innerRadius="74%"
+                outerRadius="96%"
+                barSize={14}
+                data={gaugeData}
+                startAngle={225}
+                endAngle={-45}
+              >
+                <PolarAngleAxis type="number" domain={[0, 100]} angleAxisId={0} tick={false} />
+                <RadialBar
+                  background={{ fill: "#e2e8f0" }}
+                  dataKey="value"
+                  cornerRadius={10}
+                  isAnimationActive={true}
+                />
+              </RadialBarChart>
+            </ResponsiveContainer>
             <div className="absolute flex flex-col items-center justify-center text-center px-2">
               <span className={`text-4xl font-black tracking-tight ${textColor}`}>
                 {score}
@@ -263,7 +267,7 @@ export default function AuditReadinessGauge({
               </div>
               <div>
                 <h4 className="text-xs font-black uppercase tracking-wider text-amber-950 flex items-center gap-2">
-                  <span>HITL Triggered: Authorized Review Required</span>
+                  <span>Human Review Required: Officer Sign-Off Needed</span>
                   <span className="px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 text-[10px] font-black border border-rose-300">
                     AUDIT_READY BLOCKED
                   </span>
@@ -339,6 +343,7 @@ export default function AuditReadinessGauge({
         * CarbonTrace-Defined Verification Thresholds/Benchmarks for pre-audit evidence verification (Designed to Support CBAM Requirements).
       </div>
 
-    </div>
+    </Card>
+    </motion.div>
   );
 }

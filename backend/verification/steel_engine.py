@@ -390,7 +390,7 @@ class AuditReadinessScorer:
                     notes = f"Clarification requested from supplier by Authorized Compliance Officer {human_review_log.reviewer_name}. Pending supplier reply: {human_review_log.comments}"
                 else:
                     status = "HUMAN_REVIEW_REQUIRED"
-                    notes = f"Human review required due to {len(unique_triggers)} trigger(s). AUDIT_READY status blocked."
+                    notes = f"Human Review Required: Automatic clearance is paused due to {len(unique_triggers)} compliance check(s)."
             else:
                 # Strictly block AUDIT_READY and set status to HUMAN_REVIEW_REQUIRED
                 status = "HUMAN_REVIEW_REQUIRED"
@@ -401,9 +401,8 @@ class AuditReadinessScorer:
                 else:
                     risk_level = "MEDIUM"
                 notes = (
-                    f"HITL TRIGGERED: Status automatically set to HUMAN_REVIEW_REQUIRED. "
-                    f"AUDIT_READY status is BLOCKED due to {len(unique_triggers)} active trigger(s). "
-                    f"Requires Authorized Compliance Officer review and acknowledgement before submission."
+                    f"Human Review Required: Automatic clearance is paused due to {len(unique_triggers)} compliance check(s). "
+                    f"Requires Authorized Compliance Officer review and sign-off before submission."
                 )
         else:
             if final_score >= 90:

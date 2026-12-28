@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, Component, ReactNode } from "react";
+import { motion, AnimatePresence } from "motion/react";
 import Navbar from "./components/Navbar";
 import AuditReadinessGauge from "./components/AuditReadinessGauge";
 import DiscrepancyMatrix from "./components/DiscrepancyMatrix";
@@ -28,8 +29,8 @@ const TABS: { id: TabId; label: string; requiresData?: boolean }[] = [
   { id: "evidence",      label: "Evidence Chain",        requiresData: true  },
   { id: "findings",      label: "Audit Findings",        requiresData: true  },
   { id: "agent",         label: "Audit Workflow",        requiresData: true  },
-  { id: "rag",           label: "RAG Assistant",         requiresData: false },
-  { id: "observability", label: "Observability",         requiresData: false },
+  { id: "rag",           label: "Compliance Q&A",        requiresData: false },
+  { id: "observability", label: "AI Cost & Activity",    requiresData: false },
 ];
 
 // Helper: tab icon by id
@@ -479,7 +480,18 @@ function DashboardContent() {
             </div>
           )}
           <div className="flex-1 min-h-0">
-            {renderContent()}
+            <AnimatePresence mode="wait">
+              <motion.div
+                key={activeTab}
+                initial={{ opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={{ opacity: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: "easeOut" }}
+                className="h-full"
+              >
+                {renderContent()}
+              </motion.div>
+            </AnimatePresence>
           </div>
         </div>
       </main>
@@ -556,54 +568,149 @@ function DashboardContent() {
 // ── Helper empty states ─────────────────────────────────────────────────────────
 function UnauthState({ onSignIn }: { onSignIn: () => void }) {
   return (
-    <div className="h-full flex items-center justify-center p-4">
-      <div className="text-center max-w-lg space-y-5 bg-white border border-slate-200/90 rounded-3xl p-10 shadow-xl shadow-slate-900/5">
-        <div className="h-16 w-16 mx-auto rounded-2xl bg-gradient-to-tr from-blue-50 to-indigo-100 border border-blue-200 flex items-center justify-center shadow-sm">
-          <ShieldCheck className="w-8 h-8 text-blue-600" />
-        </div>
-        <div>
-          <span className="text-xs font-black uppercase tracking-widest text-blue-600">CarbonTrace</span>
-          <h2 className="text-xl font-black text-slate-900 tracking-tight mt-1">
-            Pre-Audit Evidence Verification & Audit Readiness Platform
+    <div className="h-full flex items-center justify-center p-4 overflow-y-auto">
+      <motion.div
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: "easeOut" }}
+        className="max-w-5xl w-full grid grid-cols-1 lg:grid-cols-12 gap-6 items-center bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-3xl p-7 sm:p-10 shadow-2xl shadow-slate-900/10"
+      >
+        <div className="lg:col-span-7 space-y-5 text-left">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-50 border border-blue-200 text-blue-800 text-[11px] font-black uppercase tracking-wider">
+            <ShieldCheck className="w-3.5 h-3.5 text-blue-600" />
+            <span>EU CBAM Compliance Platform</span>
+          </div>
+          <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight leading-tight">
+            Audit-Ready Steel Compliance, Made Simple
           </h2>
-          <p className="text-sm text-slate-600 mt-3 leading-relaxed font-medium">
-            Helping organizations verify cross-document evidence chains, evaluate audit risks, and improve submission readiness (Designed to Support CBAM Requirements).
+          <p className="text-sm text-slate-600 leading-relaxed font-medium">
+            Verify supplier shipment documents, spot compliance gaps early, and prepare audit-ready EU CBAM submissions with complete confidence.
           </p>
+          <div className="flex flex-wrap gap-2 pt-1">
+            <span className="px-3 py-1 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200">
+              Fast Document Review
+            </span>
+            <span className="px-3 py-1 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200">
+              Automated Cross-Checks
+            </span>
+            <span className="px-3 py-1 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold border border-slate-200">
+              Officer Sign-Off Ready
+            </span>
+          </div>
+          <div className="pt-2">
+            <button
+              onClick={onSignIn}
+              className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-black px-8 py-3.5 rounded-2xl text-sm shadow-lg shadow-blue-600/25 transition-all hover:scale-[1.02] active:scale-[0.99] cursor-pointer"
+            >
+              Sign In / Enterprise Access
+            </button>
+          </div>
         </div>
-        <button
-          onClick={onSignIn}
-          className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-700 hover:to-indigo-700 text-white font-extrabold px-8 py-3 rounded-2xl text-sm shadow-md shadow-blue-500/20 transition-all hover:scale-105 cursor-pointer"
-        >
-          Sign In / Enterprise Access
-        </button>
-      </div>
+
+        <div className="lg:col-span-5">
+          <div className="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950 text-white rounded-2xl p-5 border border-slate-800 shadow-xl space-y-4">
+            <div className="border-b border-white/10 pb-3">
+              <span className="text-[10px] font-black uppercase tracking-widest text-blue-400">How It Works</span>
+              <div className="text-sm font-black text-white mt-0.5">4-Step Pre-Audit Workflow</div>
+            </div>
+            <div className="space-y-2.5 text-xs">
+              <div className="flex items-center gap-3 bg-white/5 px-3 py-2.5 rounded-xl border border-white/10">
+                <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-300 font-black flex items-center justify-center shrink-0">1</span>
+                <span className="text-slate-200 font-semibold">Upload your 5 supplier compliance documents</span>
+              </div>
+              <div className="flex items-center gap-3 bg-white/5 px-3 py-2.5 rounded-xl border border-white/10">
+                <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-300 font-black flex items-center justify-center shrink-0">2</span>
+                <span className="text-slate-200 font-semibold">Cross-check shipment consistency &amp; traceability</span>
+              </div>
+              <div className="flex items-center gap-3 bg-white/5 px-3 py-2.5 rounded-xl border border-white/10">
+                <span className="w-5 h-5 rounded-full bg-blue-500/20 text-blue-300 font-black flex items-center justify-center shrink-0">3</span>
+                <span className="text-slate-200 font-semibold">Flag gaps for Compliance Officer review</span>
+              </div>
+              <div className="flex items-center gap-3 bg-white/5 px-3 py-2.5 rounded-xl border border-white/10">
+                <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-300 font-black flex items-center justify-center shrink-0">4</span>
+                <span className="text-slate-200 font-semibold">Download audit-ready compliance reports</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </motion.div>
     </div>
   );
 }
 
 function NoPackageState({ onUpload }: { onUpload: () => void }) {
+  const requiredDocs = [
+    "Supplier Declaration",
+    "Commercial Invoice",
+    "Bill of Lading",
+    "Mill Test Certificate",
+    "Verifier Statement",
+  ];
+
   return (
-    <div className="h-full flex items-center justify-center p-4">
-      <div className="text-center max-w-lg space-y-5 bg-white border border-slate-200/90 rounded-3xl p-10 shadow-xl shadow-slate-900/5">
-        <div className="h-16 w-16 mx-auto rounded-2xl bg-gradient-to-tr from-emerald-50 to-teal-100 border border-emerald-200 flex items-center justify-center shadow-sm">
-          <Sparkles className="w-8 h-8 text-emerald-600" />
+    <div className="h-full flex items-center justify-center p-4 overflow-y-auto">
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: "easeOut" }}
+        className="max-w-4xl w-full space-y-5 bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-3xl p-7 sm:p-9 shadow-2xl shadow-slate-900/10"
+      >
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5 border-b border-slate-200/80 pb-6">
+          <div className="space-y-2 text-left max-w-xl">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] font-black uppercase tracking-wider">
+              <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+              <span>Pre-Audit Workspace</span>
+            </div>
+            <h2 className="text-2xl font-black text-slate-900 tracking-tight">
+              Upload Your Steel Shipment Documents
+            </h2>
+            <p className="text-xs sm:text-sm text-slate-600 font-medium leading-relaxed">
+              Upload your supplier compliance package to verify completeness, spot discrepancies early, and prepare your audit report.
+            </p>
+          </div>
+          <button
+            onClick={onUpload}
+            className="shrink-0 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-black px-7 py-3.5 rounded-2xl text-sm shadow-lg shadow-emerald-600/25 transition-all hover:scale-[1.03] active:scale-[0.98] cursor-pointer flex items-center justify-center gap-2"
+          >
+            <Sparkles className="w-4 h-4" />
+            <span>Upload Compliance Package</span>
+          </button>
         </div>
+
         <div>
-          <span className="text-xs font-black uppercase tracking-widest text-emerald-600">Pre-Audit Verification</span>
-          <h2 className="text-xl font-black text-slate-900 tracking-tight mt-1">
-            No Compliance Package Selected
-          </h2>
-          <p className="text-sm text-slate-600 mt-3 leading-relaxed font-medium">
-            Upload steel import documents (Supplier Declarations, Commercial Invoices, Bills of Lading, Mill Test Certificates) to verify evidence provenance and evaluate audit readiness (Designed to Support CBAM Requirements).
-          </p>
+          <div className="text-[11px] font-black uppercase tracking-wider text-slate-500 mb-2.5">
+            Supported Compliance Documents
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {requiredDocs.map((doc) => (
+              <span
+                key={doc}
+                className="px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 text-xs font-bold shadow-2xs"
+              >
+                {doc}
+              </span>
+            ))}
+          </div>
         </div>
-        <button
-          onClick={onUpload}
-          className="bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-extrabold px-8 py-3 rounded-2xl text-sm shadow-md shadow-emerald-500/20 transition-all hover:scale-105 cursor-pointer"
-        >
-          Upload Compliance Package
-        </button>
-      </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+          <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80">
+            <span className="text-[10px] font-black uppercase tracking-wider text-blue-600">Step 1</span>
+            <div className="text-sm font-black text-slate-900 mt-1">Upload Documents</div>
+            <p className="text-xs text-slate-600 mt-1">Reads PDFs, spreadsheets, and scanned certificates automatically.</p>
+          </div>
+          <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80">
+            <span className="text-[10px] font-black uppercase tracking-wider text-emerald-600">Step 2</span>
+            <div className="text-sm font-black text-slate-900 mt-1">Automated Verification</div>
+            <p className="text-xs text-slate-600 mt-1">Checks document completeness, shipment weights, and traceability.</p>
+          </div>
+          <div className="p-4 rounded-2xl bg-slate-50/90 border border-slate-200/80">
+            <span className="text-[10px] font-black uppercase tracking-wider text-amber-600">Step 3</span>
+            <div className="text-sm font-black text-slate-900 mt-1">Review &amp; Report</div>
+            <p className="text-xs text-slate-600 mt-1">Flags items for officer sign-off and generates an audit-ready PDF.</p>
+          </div>
+        </div>
+      </motion.div>
     </div>
   );
 }
