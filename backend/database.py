@@ -24,15 +24,94 @@ import config
 from models.auth_schemas import UserRole, UserResponse
 from models.schemas import SteelCBAMPackage, ReadinessScorecard
 
+try:
+    import psycopg
+    from psycopg.rows import dict_row
+    HAS_PSYCOPG = True
+except Exception:
+    psycopg = None
+    dict_row = None
+    HAS_PSYCOPG = False
+
+
+def get_database_url() -> Optional[str]:
+    """Returns PostgreSQL URL from VCAP_SERVICES or DATABASE_URL when SQLITE_DB_PATH is not forced."""
+    if os.getenv("SQLITE_DB_PATH"):
+        return None
+    vcap_raw = os.getenv("VCAP_SERVICES", "")
+    if vcap_raw:
+        try:
+            vcap = json.loads(vcap_raw)
+            for key in ("postgresql-db", "postgresql"):
+                entries = vcap.get(key) or []
+                if entries and isinstance(entries, list):
+                    uri = (entries[0].get("credentials") or {}).get("uri")
+                    if uri:
+                        return uri
+        except Exception:
+            pass
+    url = (os.getenv("DATABASE_URL") or "").strip()
+    if url.startswith(("postgresql://", "postgres://")):
+        return url
+    return None
+
+
+def is_postgres_active() -> bool:
+    return bool(HAS_PSYCOPG and get_database_url())
+
+
 def get_db_path() -> str:
-    """Returns database path (configurable via SQLITE_DB_PATH env)."""
+    """Returns SQLite database path (configurable via SQLITE_DB_PATH env)."""
     return os.getenv("SQLITE_DB_PATH", os.path.join(os.path.dirname(__file__), "carbontrace.db"))
+
 
 _lock = threading.RLock()
 
 
-def get_db_connection() -> sqlite3.Connection:
-    """Creates a thread-safe connection to the SQLite database."""
+class _PgCompatConnection:
+    """Thin psycopg wrapper matching sqlite3.Connection execute/executemany/context semantics."""
+
+    def __init__(self, conn):
+        self._conn = conn
+
+    @staticmethod
+    def _translate_sql(sql: str) -> str:
+        s = sql.replace("datetime('now')", "CURRENT_TIMESTAMP")
+        if "INSERT OR IGNORE INTO" in s:
+            s = s.replace("INSERT OR IGNORE INTO", "INSERT INTO")
+            if "ON CONFLICT" not in s.upper():
+                s = s.rstrip().rstrip(";") + " ON CONFLICT DO NOTHING"
+        return s.replace("?", "%s")
+
+    def execute(self, sql: str, params: tuple = ()):
+        return self._conn.execute(self._translate_sql(sql), params)
+
+    def executemany(self, sql: str, seq):
+        with self._conn.cursor() as cur:
+            cur.executemany(self._translate_sql(sql), seq)
+            return cur
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        if exc_type:
+            self._conn.rollback()
+        else:
+            self._conn.commit()
+        return False
+
+    def close(self):
+        self._conn.close()
+
+
+def get_db_connection():
+    """Creates a thread-safe PostgreSQL (when DATABASE_URL is set) or SQLite connection."""
+    pg_url = get_database_url()
+    if pg_url and HAS_PSYCOPG:
+        conn = psycopg.connect(pg_url, row_factory=dict_row)
+        return _PgCompatConnection(conn)
+
     conn = sqlite3.connect(get_db_path(), check_same_thread=False, timeout=30.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL;")
@@ -41,13 +120,116 @@ def get_db_connection() -> sqlite3.Connection:
     return conn
 
 
+_PG_SCHEMA_STATEMENTS = (
+    """
+    CREATE TABLE IF NOT EXISTS organizations (
+        org_id TEXT PRIMARY KEY,
+        org_name TEXT UNIQUE NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS users (
+        user_id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        email TEXT UNIQUE NOT NULL,
+        password_hash TEXT NOT NULL,
+        role TEXT NOT NULL,
+        org_id TEXT NOT NULL REFERENCES organizations(org_id) ON DELETE CASCADE,
+        org_name TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS packages (
+        package_id TEXT PRIMARY KEY,
+        package_name TEXT NOT NULL,
+        supplier_name TEXT NOT NULL,
+        cn_code TEXT NOT NULL,
+        org_id TEXT NOT NULL,
+        uploaded_by TEXT,
+        package_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS scorecards (
+        package_id TEXT PRIMARY KEY REFERENCES packages(package_id) ON DELETE CASCADE,
+        overall_score INTEGER,
+        risk_level TEXT,
+        scorecard_json TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS human_reviews (
+        id SERIAL PRIMARY KEY,
+        package_id TEXT NOT NULL REFERENCES packages(package_id) ON DELETE CASCADE,
+        reviewer_id TEXT NOT NULL,
+        reviewer_email TEXT NOT NULL,
+        role TEXT NOT NULL,
+        action TEXT NOT NULL,
+        comments TEXT NOT NULL,
+        triggers_json TEXT NOT NULL,
+        reviewed_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS sbpa_workflows (
+        package_id TEXT PRIMARY KEY REFERENCES packages(package_id) ON DELETE CASCADE,
+        workflow_instance_id TEXT NOT NULL,
+        definition_id TEXT NOT NULL,
+        reviewer_email TEXT NOT NULL,
+        status TEXT NOT NULL,
+        decision TEXT,
+        comments TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS dox_documents (
+        file_hash TEXT PRIMARY KEY,
+        job_id TEXT NOT NULL,
+        filename TEXT NOT NULL,
+        schema_name TEXT NOT NULL,
+        pages_json TEXT NOT NULL,
+        extraction_json TEXT,
+        created_at TEXT NOT NULL
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS rag_embeddings (
+        chunk_id TEXT NOT NULL,
+        org_id TEXT NOT NULL,
+        content_hash TEXT NOT NULL,
+        model TEXT NOT NULL,
+        embedding_blob BYTEA NOT NULL,
+        dim INTEGER NOT NULL,
+        updated_at TEXT NOT NULL,
+        PRIMARY KEY (chunk_id, org_id)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_users_email ON users(email)",
+    "CREATE INDEX IF NOT EXISTS idx_users_org ON users(org_id)",
+    "CREATE INDEX IF NOT EXISTS idx_packages_org ON packages(org_id)",
+    "CREATE INDEX IF NOT EXISTS idx_rag_embeddings_org ON rag_embeddings(org_id)",
+)
+
+
 def init_db():
-    """Initializes SQLite database schema and tables if they do not exist."""
+    """Initializes PostgreSQL or SQLite database schema and tables if they do not exist."""
     with _lock:
         conn = get_db_connection()
         try:
             with conn:
-                conn.executescript("""
+                if isinstance(conn, _PgCompatConnection):
+                    for stmt in _PG_SCHEMA_STATEMENTS:
+                        conn.execute(stmt)
+                else:
+                    conn.executescript("""
                     CREATE TABLE IF NOT EXISTS organizations (
                         org_id TEXT PRIMARY KEY,
                         org_name TEXT UNIQUE NOT NULL,
@@ -765,7 +947,7 @@ def db_get_rag_embeddings(org_ids: List[str], model: str) -> Dict[tuple, tuple]:
                 (*org_ids, model),
             ).fetchall()
             return {
-                (r["chunk_id"], r["org_id"]): (r["content_hash"], r["embedding_blob"], r["dim"])
+                (r["chunk_id"], r["org_id"]): (r["content_hash"], bytes(r["embedding_blob"]), r["dim"])
                 for r in rows
             }
         finally:

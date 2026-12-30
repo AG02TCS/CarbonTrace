@@ -1,0 +1,33 @@
+---
+applications:
+  - name: carbontrace-backend
+    path: ./backend
+    memory: 1G
+    disk_quota: 2G
+    instances: 1
+    buildpacks:
+      - python_buildpack
+    command: uvicorn main:app --host 0.0.0.0 --port $PORT
+    health-check-type: http
+    health-check-http-endpoint: /docs
+    services:
+      - carbontrace-pg-db
+    env:
+      SSL_VERIFY: "true"
+      # Replace with your deployed frontend CF route URL after first push:
+      ALLOWED_ORIGINS: "https://carbontrace-frontend.cfapps.eu10-004.hana.ondemand.com"
+      # Generate a strong secret via: python -c "import secrets; print(secrets.token_urlsafe(48))"
+      JWT_SECRET_KEY: "CHANGE_ME_GENERATE_RANDOM_SECRET"
+
+  - name: carbontrace-frontend
+    path: ./frontend
+    memory: 512M
+    disk_quota: 1G
+    instances: 1
+    buildpacks:
+      - nodejs_buildpack
+    command: npm run build && npm run start -- -H 0.0.0.0 -p $PORT
+    env:
+      NODE_ENV: production
+      # Replace with your deployed backend CF route URL after first push:
+      NEXT_PUBLIC_BACKEND_URL: "https://carbontrace-backend.cfapps.eu10-004.hana.ondemand.com"

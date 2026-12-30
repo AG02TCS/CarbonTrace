@@ -927,4 +927,9 @@ def reset_cost_summary(current_user: UserRecord = Depends(get_current_user)):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="127.0.0.1", port=8000, reload=True)
+    uvicorn.run(
+        "main:app",
+        host=config.HOST,
+        port=config.PORT,
+        reload=(config.HOST == "127.0.0.1"),
+    )
